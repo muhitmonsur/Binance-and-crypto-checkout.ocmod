@@ -121,6 +121,13 @@ class Payerurl extends \Opencart\System\Engine\Controller
             goto response;
         }
 
+        // Only act on orders that were placed with this gateway.
+        if (!$this->isPayerurlOrder($order)) {
+            $json = ['status' => 2050, 'message' => 'Order was not placed with this payment method'];
+            $this->response->addHeader('HTTP/1.1 400 Bad request');
+            goto response;
+        }
+
         $comment = $this->comment($data);
         $this->model_checkout_order->addHistory($data['order_id'], $this->config->get('payment_payerurl_order_status_id'), $comment, true);
         $this->response->addHeader('HTTP/1.1 200 OK');
@@ -129,6 +136,19 @@ class Payerurl extends \Opencart\System\Engine\Controller
         response:
         $this->response->addHeader('Content-Type: application/json');
         $this->response->setOutput(json_encode($json));
+    }
+
+    private function isPayerurlOrder($order)
+    {
+        // OpenCart 4.0.2+ stores the method as an array, 4.0.0-4.0.1 as payment_code.
+        $code = '';
+        if (isset($order['payment_method']['code'])) {
+            $code = (string)$order['payment_method']['code'];
+        } elseif (isset($order['payment_code'])) {
+            $code = (string)$order['payment_code'];
+        }
+
+        return $code === 'payerurl' || $code === 'payerurl.payerurl';
     }
 
     private function comment($data)

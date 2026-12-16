@@ -77,17 +77,28 @@ final class Payerurl
 
     private function getAuthFromResponse($headers)
     {
-        if (!array_key_exists('Authorization', $headers)) return false;
+        if (!is_array($headers)) return false;
 
-        try {
-            $authStr = $headers['Authorization'];
-            if (0 !== stripos($authStr, 'Bearer ')) return false;
-            $authStr = str_replace('Bearer ', '', $authStr);
-            $authStr = base64_decode($authStr);
-            return explode(':', $authStr);
-        } catch (\Exception $e) {
-            return false;
+        // Header names are case-insensitive and some servers lower-case them.
+        $authStr = null;
+        foreach ($headers as $name => $value) {
+            if (strcasecmp($name, 'Authorization') === 0) {
+                $authStr = (string)$value;
+                break;
+            }
         }
+        if ($authStr === null || 0 !== stripos($authStr, 'Bearer ')) return false;
+
+        $authStr = base64_decode(trim(substr($authStr, 7)), true);
+        if ($authStr === false || strpos($authStr, ':') === false) return false;
+
+        return explode(':', $authStr, 2);
+    }
+
+    public function isConfigured()
+    {
+        return is_string($this->_publicKey) && $this->_publicKey !== ''
+            && is_string($this->_secretKey) && $this->_secretKey !== '';
     }
 
     public function payment()
@@ -117,19 +128,22 @@ final class Payerurl
 
         if (!is_null($this->logger)) $this->logger->write(['form_params' => $data, 'headers' => $headers]);
 
-        if ($data['status_code'] === 20000) return ['status' => 20000, 'message' => 'Payment cancelled'];
+        // Never verify against empty credentials: an HMAC with an empty key can be forged by anyone.
+        if (!$this->isConfigured()) return ['status' => 2030, 'message' => 'Payment gateway is not configured'];
+
+        $auth = $this->getAuthFromResponse($headers);
+        if (!is_array($auth) || count($auth) !== 2) return ['status' => 2030, 'message' => 'Authorization header missing or malformed'];
+        list($pubKey, $signature) = $auth;
+
+        if (!hash_equals($this->_publicKey, (string)$pubKey)) return ['status' => 2030, 'message' => 'Public key doesn\'t match'];
+        if ($signature === '' || !$this->matchSignature($data, (string)$signature)) return ['status' => 2030, 'message' => 'Signature doesn\'t match'];
+
+        if (!isset($data['order_id']) || empty($data['order_id'])) return ['status' => 2050, 'message' => 'Order ID not found'];
+        if (isset($data['status_code']) && $data['status_code'] === 20000) return ['status' => 20000, 'message' => 'Payment cancelled'];
         if (!isset($data['status_code']) || $data['status_code'] != 200) return ['status' => 2070, 'message' => 'Transaction not complete'];
         if (!isset($data['confirm_rcv_amnt']) || empty($data['confirm_rcv_amnt'])) return ['status' => 2070, 'message' => 'Transaction not complete'];
         if (!isset($data['coin_rcv_amnt']) || empty($data['coin_rcv_amnt'])) return ['status' => 2070, 'message' => 'Transaction not complete'];
         if (!isset($data['transaction_id']) || empty($data['transaction_id'])) return ['status' => 2050, 'message' => 'Transaction ID not found'];
-        if (!isset($data['order_id']) || empty($data['order_id'])) return ['status' => 2050, 'message' => 'Order ID not found'];
-
-        list($auth, $signature) = $this->getAuthFromResponse($headers);
-        if (empty($auth)) $auth = '';
-        if (!isset($signature)) $signature = '';
-
-        if ($this->_publicKey != $auth) return ['status' => 2030, 'message' => 'Public key doesn\'t match'];
-        if (!$this->matchSignature($data, $signature)) return ['status' => 2030, 'message' => 'Signature doesn\'t match'];
 
         return ['status' => 0, 'message' => ''];
     }
