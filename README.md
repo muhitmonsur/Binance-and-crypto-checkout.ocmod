@@ -67,9 +67,15 @@ Prerequisites
 * Get back to the Opencart ABC Crypto Checkout page and paste API key in the box and fill your Password in the box.
 * You will find the first option **"Extension Status"**. Select it to **Enabled**.
 * Click on the **Save** on right top of the page.
+* **Important:** the payment callback refuses every request until both the API key (public key) and the secret key are saved. If payments stay "Pending" after the customer pays, check that both keys are filled in and saved.
 * In the last tab of **Order status** you can select one of your own status about what you want to show to customers when they successfully made out payment. 
 (select appropriately because it will appear once payment gets done)
 
+
+Security
+---
+* The payment callback (`extension/payerurl/payment/payerurl.ipn`) only accepts requests signed with your saved public key and secret key, and only updates orders that were paid with Binance and crypto checkout. See [CHANGELOG.md](CHANGELOG.md) for security fixes.
+* Keep your secret key private. Never share it in tickets, screenshots or public repositories; if it has been exposed, regenerate it in the [*Payerurl dashboard*](https://dash.payerurl.com/) and save the new one.
 
 Uninstall Plugin
 ---
