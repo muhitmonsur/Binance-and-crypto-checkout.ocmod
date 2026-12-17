@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.0.2 (2026-12-17)
+- Marketplace listing update: refreshed description, installation and configuration
+  instructions. No code changes from 1.0.1; the 1.0.1 security fix is included.
+
 ## 1.0.1 (2026-12-16)
 
 ### Security
